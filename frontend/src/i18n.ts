@@ -2,105 +2,111 @@ import { useEffect, useState } from "react";
 
 export type Locale = "zh-CN" | "en";
 
-const STORAGE_KEY = "erasso.locale";
+const STORAGE_KEY = "erasso.lang";
 
 export interface Copy {
   brand: string;
   tagline: string;
   language: string;
-  dropTitle: string;
-  dropHint: string;
-  process: string;
-  processing: string;
-  clear: string;
-  queue: string;
-  empty: string;
-  preview: string;
-  original: string;
-  cleaned: string;
-  leftRight: string;
-  topBottom: string;
+  uploadTitle: string;
+  uploadHint: string;
+  pick: string;
+  start: string;
+  working: string;
+  clearList: string;
+  imagesTitle: string;
+  emptyList: string;
+  previewTitle: string;
+  previewEmpty: string;
+  before: string;
+  after: string;
+  splitX: string;
+  splitY: string;
   download: string;
   downloadZip: string;
   downloadAll: string;
-  downloadSize: string;
-  sizeOriginal: string;
-  sizeHint: string;
-  remove: string;
-  statusReady: string;
-  statusUploading: string;
-  statusProcessing: string;
-  statusCleaned: string;
-  statusNoWatermark: string;
-  statusError: string;
-  marksFound: (count: number) => string;
-  failed: string;
+  exportTitle: string;
+  keepOriginal: string;
+  exportHint: string;
+  removeItem: string;
+  stateReady: string;
+  stateUploading: string;
+  stateWorking: string;
+  stateDone: string;
+  stateClean: string;
+  stateFailed: string;
+  targetsCleaned: (count: number) => string;
+  requestFailed: string;
 }
 
 const en: Copy = {
   brand: "Erasso",
-  tagline: "Local AI image watermark remover",
-  language: "Language",
-  dropTitle: "Drop images here or click to choose",
-  dropHint: "PNG, JPEG, WebP. Images stay on this machine.",
-  process: "Remove watermarks",
-  processing: "Processing…",
-  clear: "Clear",
-  queue: "Queue",
-  empty: "No images yet",
-  preview: "Preview",
-  original: "Original",
-  cleaned: "Cleaned",
-  leftRight: "Compare left and right",
-  topBottom: "Compare top and bottom",
+  tagline: "Local AI image watermark cleaner",
+  language: "Switch language",
+  uploadTitle: "Drop images here or tap to pick files",
+  uploadHint: "PNG, JPEG or WebP. Everything runs on this device.",
+  pick: "Choose files",
+  start: "Start cleaning",
+  working: "Working…",
+  clearList: "Clear list",
+  imagesTitle: "Images",
+  emptyList: "Nothing added yet",
+  previewTitle: "Preview",
+  previewEmpty: "Add an image to see the result here",
+  before: "Before",
+  after: "After",
+  splitX: "Left-right split",
+  splitY: "Top-bottom split",
   download: "Download",
   downloadZip: "Download ZIP",
   downloadAll: "Download all",
-  downloadSize: "Download size",
-  sizeOriginal: "Original",
-  sizeHint: "Scaled to fit the selected size; aspect ratio preserved.",
-  remove: "Remove",
-  statusReady: "Ready",
-  statusUploading: "Uploading",
-  statusProcessing: "Processing",
-  statusCleaned: "Watermarks removed",
-  statusNoWatermark: "No watermark found",
-  statusError: "Failed",
-  marksFound: (count) => `${count} watermark target${count === 1 ? "" : "s"}`,
-  failed: "Request failed",
+  exportTitle: "Export sizes",
+  keepOriginal: "Keep original size",
+  exportHint: "Scaled proportionally to fit inside the chosen box.",
+  removeItem: "Remove",
+  stateReady: "Queued",
+  stateUploading: "Uploading",
+  stateWorking: "Cleaning",
+  stateDone: "Done",
+  stateClean: "No watermark found",
+  stateFailed: "Failed",
+  targetsCleaned: (count) => `${count} target${count === 1 ? "" : "s"} cleaned`,
+  requestFailed: "Request failed. Please try again.",
 };
 
 const zh: Copy = {
   brand: "Erasso",
-  tagline: "本地 AI 图片去水印",
-  language: "语言",
-  dropTitle: "拖入图片，或点击选择文件",
-  dropHint: "支持 PNG、JPEG、WebP，图片只在本机处理。",
-  process: "开始去除水印",
-  processing: "处理中…",
-  clear: "清空",
-  queue: "队列",
-  empty: "还没有图片",
-  preview: "效果预览",
-  original: "原图",
-  cleaned: "处理后",
-  leftRight: "左右对比",
-  topBottom: "上下对比",
+  tagline: "本地 AI 图片水印清除",
+  language: "切换语言",
+  uploadTitle: "拖入图片，或点按选择文件",
+  uploadHint: "支持 PNG、JPEG、WebP，全部在本机处理。",
+  pick: "选择文件",
+  start: "开始清除",
+  working: "处理中…",
+  clearList: "清空列表",
+  imagesTitle: "图片列表",
+  emptyList: "还没有添加图片",
+  previewTitle: "效果查看",
+  previewEmpty: "添加图片后会在这里显示效果",
+  before: "去除前",
+  after: "去除后",
+  splitX: "左右分割",
+  splitY: "上下分割",
   download: "下载",
-  downloadZip: "打包下载",
-  downloadAll: "下载全部",
-  downloadSize: "下载尺寸",
-  sizeOriginal: "原尺寸",
-  sizeHint: "按比例缩放，完整装入所选尺寸。",
-  remove: "移除",
-  statusReady: "待处理",
-  statusUploading: "上传中",
-  statusProcessing: "处理中",
-  statusCleaned: "水印已去除",
-  statusNoWatermark: "未发现水印",
-  statusError: "处理失败",
-  marksFound: (count) => `${count} 处清除目标`,
-  failed: "请求失败",
+  downloadZip: "下载压缩包",
+  downloadAll: "下载全部结果",
+  exportTitle: "导出规格",
+  keepOriginal: "保持原始尺寸",
+  exportHint: "等比缩放并完整放入所选尺寸框。",
+  removeItem: "移除",
+  stateReady: "等待处理",
+  stateUploading: "上传中",
+  stateWorking: "正在清除",
+  stateDone: "已完成",
+  stateClean: "未检测到水印",
+  stateFailed: "处理失败",
+  targetsCleaned: (count) => `已清除 ${count} 处`,
+  requestFailed: "请求失败，请重试。",
 };
 
 const translations: Record<Locale, Copy> = { en, "zh-CN": zh };
@@ -110,7 +116,7 @@ function detectLocale(): Locale {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (stored === "en" || stored === "zh-CN") return stored;
   } catch {
-    // ignore storage errors
+    // storage may be unavailable
   }
   return navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
 }
@@ -122,7 +128,7 @@ export function useLocale() {
     try {
       window.localStorage.setItem(STORAGE_KEY, locale);
     } catch {
-      // ignore storage errors
+      // storage may be unavailable
     }
     document.documentElement.lang = locale;
   }, [locale]);

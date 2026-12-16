@@ -1,9 +1,9 @@
-/** Erasso web UI: batch upload, watermark removal, comparison preview, and sized downloads. */
+/** Erasso web UI: batch upload, watermark removal, split preview, and sized exports. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { CompareSlider } from "./components/CompareSlider";
-import { DownloadSizePicker } from "./components/DownloadSizePicker";
+import { SizeOptions } from "./components/SizeOptions";
+import { SplitCompare } from "./components/SplitCompare";
 import { useLocale } from "./i18n";
 
 type Phase = "ready" | "uploading" | "processing" | "done" | "error";
@@ -24,9 +24,9 @@ interface Item {
   result?: Result;
 }
 
-let nextItemId = 1;
+let itemSequence = 1;
 
-function triggerDownload(url: string) {
+function saveUrl(url: string) {
   const link = document.createElement("a");
   link.href = url;
   link.download = "";
@@ -40,9 +40,9 @@ export default function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [sizes, setSizes] = useState<string[]>(["original"]);
-  const [dragActive, setDragActive] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const itemsRef = useRef(items);
 
   useEffect(() => {
@@ -57,25 +57,25 @@ export default function App() {
   );
 
   const addFiles = useCallback((fileList: FileList | File[]) => {
-    const incoming = Array.from(fileList).filter((file) => file.type.startsWith("image/"));
-    if (!incoming.length) return;
-    const next = incoming.map((file) => ({
-      id: `item-${nextItemId++}`,
+    const images = Array.from(fileList).filter((file) => file.type.startsWith("image/"));
+    if (!images.length) return;
+    const added = images.map((file) => ({
+      id: `img-${itemSequence++}`,
       file,
       preview: URL.createObjectURL(file),
       phase: "ready" as Phase,
     }));
-    setItems((current) => [...current, ...next]);
-    setSelectedId((current) => current ?? next[0].id);
-    setError(null);
+    setItems((current) => [...current, ...added]);
+    setSelectedId((current) => current ?? added[0].id);
+    setNotice(null);
   }, []);
 
-  const removeItem = (id: string) => {
+  const dropItem = (id: string) => {
     const target = itemsRef.current.find((item) => item.id === id);
     if (target) URL.revokeObjectURL(target.preview);
     setItems((current) => current.filter((item) => item.id !== id));
-    setSelectedId((selected) => {
-      if (selected !== id) return selected;
+    setSelectedId((current) => {
+      if (current !== id) return current;
       const remaining = itemsRef.current.filter((item) => item.id !== id);
       return remaining[0]?.id ?? null;
     });
@@ -85,16 +85,16 @@ export default function App() {
     itemsRef.current.forEach((item) => URL.revokeObjectURL(item.preview));
     setItems([]);
     setSelectedId(null);
-    setError(null);
+    setNotice(null);
   };
 
-  const processPending = async () => {
+  const startCleaning = async () => {
     const targets = itemsRef.current.filter(
       (item) => item.phase === "ready" || item.phase === "error",
     );
     if (!targets.length || busy) return;
     setBusy(true);
-    setError(null);
+    setNotice(null);
     const ids = new Set(targets.map((item) => item.id));
     setItems((current) =>
       current.map((item) =>
@@ -124,14 +124,14 @@ export default function App() {
               result: {
                 status: "error",
                 watermarks_found: 0,
-                error: raw?.error ?? t.failed,
+                error: raw?.error ?? t.requestFailed,
               },
             };
           }
-          const ok = raw.status === "cleaned" || raw.status === "no_watermark";
+          const finished = raw.status === "cleaned" || raw.status === "no_watermark";
           return {
             ...item,
-            phase: ok ? "done" : "error",
+            phase: finished ? "done" : "error",
             result: {
               status: raw.status,
               watermarks_found: raw.watermarks_found ?? 0,
@@ -143,14 +143,14 @@ export default function App() {
         }),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.failed);
+      setNotice(err instanceof Error ? err.message : t.requestFailed);
       setItems((current) =>
         current.map((item) =>
           ids.has(item.id)
             ? {
                 ...item,
                 phase: "error",
-                result: { status: "error", watermarks_found: 0, error: t.failed },
+                result: { status: "error", watermarks_found: 0, error: t.requestFailed },
               }
             : item,
         ),
@@ -163,27 +163,27 @@ export default function App() {
   const toggleSize = (size: string) => {
     setSizes((current) => {
       if (current.includes(size)) {
-        const next = current.filter((item) => item !== size);
-        return next.length ? next : current;
+        const remaining = current.filter((item) => item !== size);
+        return remaining.length ? remaining : current;
       }
       return [...current, size];
     });
   };
 
-  const triggerSingle = (item: Item): boolean => {
+  const tryDirectDownload = (item: Item): boolean => {
     if (sizes.length !== 1) return false;
     const size = sizes[0];
     if (size === "original") {
-      triggerDownload(item.result?.download_url || "");
+      saveUrl(item.result?.download_url || "");
     } else {
-      triggerDownload(`/api/download-sized/${item.result?.job_id}.png?size=${size}`);
+      saveUrl(`/api/download-sized/${item.result?.job_id}.png?size=${size}`);
     }
     return true;
   };
 
-  const downloadZip = async (targets: Item[]) => {
+  const downloadArchive = async (targets: Item[]) => {
     if (!targets.length) return;
-    setError(null);
+    setNotice(null);
     try {
       const response = await fetch("/api/download-batch", {
         method: "POST",
@@ -199,78 +199,85 @@ export default function App() {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
-      triggerDownload(url);
+      saveUrl(url);
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t.failed);
+      setNotice(err instanceof Error ? err.message : t.requestFailed);
     }
   };
 
-  const downloadable = items.filter(
+  const finished = items.filter(
     (item) => item.phase === "done" && item.result?.job_id && item.result?.download_url,
   );
   const selected = items.find((item) => item.id === selectedId) ?? items[0] ?? null;
   const pending = items.filter((item) => item.phase === "ready" || item.phase === "error");
-  const selectedBusy = selected
+  const selectedActive = selected
     ? selected.phase === "uploading" || selected.phase === "processing"
     : false;
-  const isZip = downloadable.length > 1 || sizes.length > 1;
+  const archiveMode = finished.length > 1 || sizes.length > 1;
 
-  const downloadOne = (item: Item) => {
+  const downloadItem = (item: Item) => {
     if (!item.result?.job_id) return;
-    if (triggerSingle(item)) return;
-    void downloadZip([item]);
+    if (tryDirectDownload(item)) return;
+    void downloadArchive([item]);
   };
 
   const downloadAll = () => {
-    if (!downloadable.length) return;
-    if (downloadable.length === 1 && triggerSingle(downloadable[0])) return;
-    void downloadZip(downloadable);
+    if (!finished.length) return;
+    if (finished.length === 1 && tryDirectDownload(finished[0])) return;
+    void downloadArchive(finished);
   };
 
-  const statusLabel = (item: Item) => {
-    if (item.phase === "ready") return t.statusReady;
-    if (item.phase === "uploading") return t.statusUploading;
-    if (item.phase === "processing") return t.statusProcessing;
-    if (item.phase === "error") return t.statusError;
-    return item.result?.status === "cleaned" ? t.statusCleaned : t.statusNoWatermark;
+  const phaseText = (item: Item) => {
+    if (item.phase === "ready") return t.stateReady;
+    if (item.phase === "uploading") return t.stateUploading;
+    if (item.phase === "processing") return t.stateWorking;
+    if (item.phase === "error") return t.stateFailed;
+    return item.result?.status === "cleaned" ? t.stateDone : t.stateClean;
   };
+
+  const previewReady =
+    selected?.phase === "done" &&
+    selected.result?.status === "cleaned" &&
+    Boolean(selected.result.download_url);
 
   return (
-    <div className="min-h-[100dvh] bg-[var(--canvas)] text-[var(--ink)]">
-      <header className="border-b border-[var(--line)]">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <div>
+    <div className="min-h-[100dvh] bg-[var(--page)] text-[var(--text)]">
+      <header className="border-b border-[var(--edge)] bg-[var(--card)]">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
+          <div className="min-w-0">
             <span className="text-base font-semibold tracking-tight">{t.brand}</span>
-            <span className="ml-3 text-xs text-[var(--ink-faint)]">{t.tagline}</span>
+            <span className="ml-2 hidden text-xs text-[var(--text-dim)] sm:inline">
+              {t.tagline}
+            </span>
           </div>
           <button
             type="button"
             onClick={() => setLocale(locale === "en" ? "zh-CN" : "en")}
-            className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 py-1.5 text-xs text-[var(--ink-muted)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
             aria-label={t.language}
+            className="inline-flex min-h-10 items-center rounded-full border border-[var(--edge)] px-3.5 text-xs text-[var(--text-mid)] transition-colors hover:border-[var(--edge-strong)] hover:text-[var(--text)]"
           >
             {locale === "en" ? "中文" : "EN"}
           </button>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-        <section className="min-w-0">
+      <main className="workspace-layout mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-8">
+        <section className="area-upload">
           <label
-            className={`block cursor-pointer rounded-3xl border p-5 transition-colors ${
-              dragActive
-                ? "border-[var(--accent)] bg-[var(--accent-soft)]"
-                : "border-[var(--line-strong)] bg-[var(--paper)]"
+            className={`block cursor-pointer rounded-3xl border-2 border-dashed p-5 text-center transition-colors sm:p-6 ${
+              dragging
+                ? "border-[var(--brand)] bg-[var(--brand-soft)]"
+                : "border-[var(--edge-strong)] bg-[var(--card)]"
             } ${busy ? "pointer-events-none opacity-60" : ""}`}
             onDragOver={(event) => {
               event.preventDefault();
-              setDragActive(true);
+              setDragging(true);
             }}
-            onDragLeave={() => setDragActive(false)}
+            onDragLeave={() => setDragging(false)}
             onDrop={(event) => {
               event.preventDefault();
-              setDragActive(false);
+              setDragging(false);
               addFiles(event.dataTransfer.files);
             }}
           >
@@ -285,26 +292,45 @@ export default function App() {
                 event.currentTarget.value = "";
               }}
             />
-            <p className="text-sm font-medium">{t.dropTitle}</p>
-            <p className="mt-1 text-xs text-[var(--ink-muted)]">{t.dropHint}</p>
+            <svg
+              viewBox="0 0 24 24"
+              width="28"
+              height="28"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="mx-auto text-[var(--brand)]"
+            >
+              <path d="M12 16V4" />
+              <path d="m7 9 5-5 5 5" />
+              <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+            </svg>
+            <p className="mt-2 text-sm font-medium sm:text-base">{t.uploadTitle}</p>
+            <p className="mt-1 text-xs text-[var(--text-mid)]">{t.uploadHint}</p>
+            <span className="mt-3 inline-flex min-h-10 items-center rounded-full bg-[var(--brand)] px-4 text-sm font-medium text-white">
+              {t.pick}
+            </span>
           </label>
 
-          <div className="mt-5 flex flex-wrap items-center gap-2">
+          <div className="mt-4 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <button
               type="button"
-              onClick={() => void processPending()}
+              onClick={() => void startCleaning()}
               disabled={busy || !pending.length}
-              className="rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+              className="inline-flex min-h-11 items-center justify-center rounded-full bg-[var(--brand)] px-5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40"
             >
-              {busy ? t.processing : t.process}
+              {busy ? t.working : t.start}
             </button>
-            {downloadable.length > 0 && (
+            {finished.length > 0 && (
               <button
                 type="button"
                 onClick={downloadAll}
-                className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-4 py-2 text-sm text-[var(--ink-muted)] transition-colors hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
+                className="inline-flex min-h-11 items-center justify-center rounded-full border border-[var(--edge)] bg-[var(--card)] px-5 text-sm text-[var(--text-mid)] transition-colors hover:border-[var(--edge-strong)] hover:text-[var(--text)]"
               >
-                {isZip ? t.downloadZip : t.downloadAll}
+                {archiveMode ? t.downloadZip : t.downloadAll}
               </button>
             )}
             {items.length > 0 && (
@@ -312,170 +338,174 @@ export default function App() {
                 type="button"
                 onClick={clearAll}
                 disabled={busy}
-                className="rounded-full px-3 py-2 text-sm text-[var(--ink-faint)] hover:text-[var(--ink)] disabled:opacity-40"
+                className="inline-flex min-h-11 items-center justify-center rounded-full px-4 text-sm text-[var(--text-dim)] transition-colors hover:text-[var(--text)] disabled:opacity-40"
               >
-                {t.clear}
+                {t.clearList}
               </button>
             )}
           </div>
 
-          {error && (
-            <p className="mt-4 border-l-2 border-[var(--danger)] pl-3 text-sm text-[var(--danger)]">
-              {error}
+          {notice && (
+            <p
+              role="alert"
+              className="mt-4 rounded-xl border border-[var(--error)]/30 bg-[var(--error-soft)] px-3 py-2 text-sm text-[var(--error)]"
+            >
+              {notice}
             </p>
           )}
-
-          {downloadable.length > 0 && (
-            <div className="mt-4">
-              <DownloadSizePicker
-                selected={sizes}
-                onToggle={toggleSize}
-                labels={{ title: t.downloadSize, original: t.sizeOriginal, hint: t.sizeHint }}
-              />
-            </div>
-          )}
-
-          <div className="mt-6">
-            <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--ink-faint)]">
-              {t.queue}
-            </p>
-            {items.length === 0 ? (
-              <p className="mt-3 text-sm text-[var(--ink-faint)]">{t.empty}</p>
-            ) : (
-              <ul className="mt-3 space-y-2">
-                {items.map((item) => (
-                  <li
-                    key={item.id}
-                    className={`flex items-center gap-3 rounded-2xl border p-2.5 ${
-                      selected?.id === item.id
-                        ? "border-[var(--ink)] bg-[var(--paper)]"
-                        : "border-[var(--line)] bg-[var(--paper)]"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                      onClick={() => setSelectedId(item.id)}
-                    >
-                      <img
-                        src={item.preview}
-                        alt=""
-                        className="h-11 w-11 rounded-lg object-cover"
-                      />
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium">
-                          {item.file.name}
-                        </span>
-                        <span className="block text-xs text-[var(--ink-muted)]">
-                          {statusLabel(item)}
-                          {item.result?.status === "cleaned"
-                            ? ` · ${t.marksFound(item.result.watermarks_found)}`
-                            : ""}
-                        </span>
-                      </span>
-                    </button>
-                    {item.phase === "done" && item.result?.job_id && (
-                      <button
-                        type="button"
-                        onClick={() => downloadOne(item)}
-                        className="rounded-full border border-[var(--line)] px-3 py-1.5 text-xs text-[var(--ink-muted)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]"
-                        title={t.download}
-                      >
-                        {t.download}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => removeItem(item.id)}
-                      className="px-2 text-xs text-[var(--ink-faint)] hover:text-[var(--danger)]"
-                      aria-label={`${t.remove} ${item.file.name}`}
-                    >
-                      ✕
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
         </section>
 
-        <section className="min-w-0 self-start rounded-3xl border border-[var(--line)] bg-[var(--paper)] p-4 shadow-[0_24px_60px_-44px_rgba(31,35,32,0.5)] sm:p-6">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--ink-faint)]">
-                {t.preview}
-              </p>
-              <p className="mt-1 truncate text-sm font-medium">
-                {selected?.file.name ?? t.empty}
-              </p>
-            </div>
+        <section className="area-preview rounded-3xl border border-[var(--edge)] bg-[var(--card)] p-4 sm:p-5">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-[var(--text-dim)]">
+              {t.previewTitle}
+            </p>
             {selected && (
-              <span className="shrink-0 rounded-full border border-[var(--line)] px-3 py-1 text-xs text-[var(--ink-muted)]">
-                {statusLabel(selected)}
+              <span className="shrink-0 rounded-full border border-[var(--edge)] px-2.5 py-1 text-[11px] text-[var(--text-mid)]">
+                {phaseText(selected)}
               </span>
             )}
           </div>
 
           {!selected ? (
-            <div className="flex min-h-[320px] items-center justify-center rounded-[1.75rem] bg-[var(--paper-deep)] text-sm text-[var(--ink-faint)]">
-              {t.empty}
+            <div className="flex min-h-[240px] items-center justify-center rounded-2xl bg-[var(--card-soft)] px-4 text-center text-sm text-[var(--text-dim)] sm:min-h-[320px]">
+              {t.previewEmpty}
             </div>
-          ) : selected.phase === "done" &&
-            selected.result?.status === "cleaned" &&
-            selected.result.download_url ? (
-            <CompareSlider
+          ) : previewReady && selected.result?.download_url ? (
+            <SplitCompare
               key={selected.id}
               before={selected.preview}
               after={selected.result.download_url}
               filename={selected.file.name}
               labels={{
-                original: t.original,
-                cleaned: t.cleaned,
-                leftRight: t.leftRight,
-                topBottom: t.topBottom,
+                before: t.before,
+                after: t.after,
+                splitX: t.splitX,
+                splitY: t.splitY,
               }}
             />
           ) : (
             <div
-              className={`scan-frame flex min-h-[320px] items-center justify-center rounded-[1.75rem] bg-[var(--paper-deep)] p-3 ${
-                selectedBusy || selected.phase === "uploading" || selected.phase === "processing"
-                  ? "is-processing"
-                  : ""
+              className={`scan-stage flex min-h-[240px] items-center justify-center rounded-2xl bg-[var(--card-soft)] p-2 sm:min-h-[320px] sm:p-3 ${
+                selectedActive ? "is-busy" : ""
               }`}
             >
               <img
                 src={selected.preview}
                 alt={selected.file.name}
-                className="max-h-[62vh] w-full rounded-2xl object-contain"
+                className="max-h-[56vh] w-full rounded-xl object-contain lg:max-h-[64vh]"
               />
             </div>
           )}
 
           {selected?.result?.status === "error" && (
-            <p className="mt-4 text-sm text-[var(--danger)]">
-              {selected.result.error || t.failed}
+            <p role="alert" className="mt-3 text-sm text-[var(--error)]">
+              {selected.result.error || t.requestFailed}
             </p>
           )}
 
-          {selected &&
-            selected.phase === "done" &&
-            selected.result?.job_id &&
-            selected.result.download_url && (
-              <div className="mt-5 grid gap-4 border-t border-[var(--line)] pt-4">
-                <DownloadSizePicker
-                  selected={sizes}
-                  onToggle={toggleSize}
-                  labels={{ title: t.downloadSize, original: t.sizeOriginal, hint: t.sizeHint }}
-                />
-                <button
-                  type="button"
-                  onClick={() => downloadOne(selected)}
-                  className="justify-self-start rounded-full bg-[var(--ink)] px-4 py-2 text-sm font-medium text-[var(--paper)] transition-opacity hover:opacity-90"
-                >
-                  {isZip ? t.downloadZip : t.download}
-                </button>
-              </div>
+          {selected && previewReady && selected.result?.job_id && selected.result.download_url && (
+            <div className="mt-4 grid gap-3">
+              <SizeOptions
+                selected={sizes}
+                onToggle={toggleSize}
+                labels={{
+                  title: t.exportTitle,
+                  keepOriginal: t.keepOriginal,
+                  hint: t.exportHint,
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => downloadItem(selected)}
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-[var(--text)] px-5 text-sm font-medium text-[var(--card)] transition-opacity hover:opacity-90 sm:w-auto sm:justify-self-start"
+              >
+                {archiveMode ? t.downloadZip : t.download}
+              </button>
+            </div>
+          )}
+        </section>
+
+        <section className="area-queue">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-[var(--text-dim)]">
+              {t.imagesTitle}
+            </p>
+            {items.length > 0 && (
+              <span className="text-[11px] text-[var(--text-dim)]">{items.length}</span>
             )}
+          </div>
+
+          {items.length === 0 ? (
+            <div className="rounded-3xl border border-[var(--edge)] bg-[var(--card)] px-4 py-6 text-center text-sm text-[var(--text-dim)]">
+              {t.emptyList}
+            </div>
+          ) : (
+            <ul className="space-y-2">
+              {items.map((item) => (
+                <li
+                  key={item.id}
+                  className={`flex items-center gap-2 rounded-2xl border p-2 transition-colors sm:gap-3 ${
+                    selected?.id === item.id
+                      ? "border-[var(--brand)] bg-[var(--card)]"
+                      : "border-[var(--edge)] bg-[var(--card)]"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left"
+                    onClick={() => setSelectedId(item.id)}
+                  >
+                    <img
+                      src={item.preview}
+                      alt=""
+                      className="h-12 w-12 shrink-0 rounded-xl object-cover"
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">
+                        {item.file.name}
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-[var(--text-mid)]">
+                        {phaseText(item)}
+                        {item.result?.status === "cleaned"
+                          ? ` · ${t.targetsCleaned(item.result.watermarks_found)}`
+                          : ""}
+                      </span>
+                    </span>
+                  </button>
+                  {item.phase === "done" && item.result?.job_id && (
+                    <button
+                      type="button"
+                      onClick={() => downloadItem(item)}
+                      className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-[var(--edge)] px-3 text-xs text-[var(--text-mid)] transition-colors hover:border-[var(--edge-strong)] hover:text-[var(--text)]"
+                      title={t.download}
+                    >
+                      {t.download}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => dropItem(item.id)}
+                    aria-label={`${t.removeItem} ${item.file.name}`}
+                    className="inline-flex h-10 w-9 shrink-0 items-center justify-center rounded-full text-[var(--text-dim)] transition-colors hover:bg-[var(--error-soft)] hover:text-[var(--error)]"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="16"
+                      height="16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M6 6l12 12M18 6 6 18" />
+                    </svg>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </main>
     </div>

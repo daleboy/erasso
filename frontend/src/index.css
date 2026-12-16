@@ -1,127 +1,225 @@
 @import "tailwindcss";
 
 :root {
-  --canvas: #f3f1ec;
-  --paper: #fbfaf7;
-  --paper-deep: #e9e5dc;
-  --ink: #1f2320;
-  --ink-muted: #5c625c;
-  --ink-faint: #8a8f88;
-  --line: #d6d1c5;
-  --line-strong: #b9b3a4;
-  --accent: #0f766e;
-  --accent-soft: #e0f2ef;
-  --danger: #b91c1c;
-  --danger-soft: #fde8e8;
+  color-scheme: light;
+  --page: #eef2f8;
+  --card: #ffffff;
+  --card-soft: #e3e9f2;
+  --text: #14202e;
+  --text-mid: #46556a;
+  --text-dim: #7b899c;
+  --edge: #d5deea;
+  --edge-strong: #aebcd0;
+  --brand: #2b5ce6;
+  --brand-soft: #e2eaff;
+  --error: #c81e1e;
+  --error-soft: #fde8e8;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
-  background: var(--canvas);
-  color: var(--ink);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--page);
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
-.scan-frame {
+/* Workspace grid: single column on phones, two columns on desktop. */
+.workspace-layout {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-areas:
+    "upload"
+    "preview"
+    "queue";
+}
+
+.area-upload {
+  grid-area: upload;
+  min-width: 0;
+}
+
+.area-preview {
+  grid-area: preview;
+  min-width: 0;
+}
+
+.area-queue {
+  grid-area: queue;
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .workspace-layout {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    grid-template-areas:
+      "upload preview"
+      "queue preview";
+    align-items: start;
+    gap: 1.5rem;
+  }
+}
+
+/* Processing shimmer: a diagonal light band sweeps across the preview. */
+.scan-stage {
   position: relative;
   overflow: hidden;
 }
 
-.scan-frame.is-processing::after {
+.scan-stage.is-busy::after {
   position: absolute;
-  inset-inline: 4%;
-  top: 0;
-  height: 1px;
+  top: -40%;
+  left: 0;
+  width: 42%;
+  height: 180%;
   content: "";
   pointer-events: none;
-  background: rgba(224, 242, 239, 0.95);
-  box-shadow: 0 0 18px 3px rgba(15, 118, 110, 0.28);
-  animation: scan-sweep 2.4s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate;
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(226, 234, 255, 0.55) 45%,
+    rgba(255, 255, 255, 0.85) 52%,
+    rgba(226, 234, 255, 0.4) 60%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: translateX(-160%) skewX(-14deg);
+  animation: sheen-sweep 1.9s ease-in-out infinite;
 }
 
-@keyframes scan-sweep {
+@keyframes sheen-sweep {
   0% {
+    transform: translateX(-160%) skewX(-14deg);
     opacity: 0;
-    top: 0;
   }
-  12% {
+  15% {
     opacity: 1;
   }
-  88% {
+  85% {
     opacity: 1;
   }
   100% {
+    transform: translateX(360%) skewX(-14deg);
     opacity: 0;
-    top: 100%;
   }
 }
 
-.compare-shell {
-  --compare-pad: 1rem;
-  padding: var(--compare-pad);
+@media (prefers-reduced-motion: reduce) {
+  .scan-stage.is-busy::after {
+    animation: none;
+    opacity: 0.35;
+    transform: none;
+  }
+}
+
+/* Split comparison view. The "after" layer is revealed with a CSS mask. */
+.split-panel {
+  --pad: 0.75rem;
+  padding: var(--pad);
 }
 
 @media (min-width: 640px) {
-  .compare-shell {
-    --compare-pad: 1.5rem;
+  .split-panel {
+    --pad: 1.25rem;
   }
 }
 
-.compare-frame {
-  cursor: col-resize;
+.split-stage {
+  position: relative;
   touch-action: none;
+  user-select: none;
+  cursor: col-resize;
 }
 
-.compare-frame[data-axis="y"] {
+.split-stage[data-axis="y"] {
   cursor: row-resize;
 }
 
-.compare-after {
+.split-base,
+.split-over-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: 56vh;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+@media (min-width: 1024px) {
+  .split-base,
+  .split-over-img {
+    max-height: 64vh;
+  }
+}
+
+.split-base {
+  height: auto;
+}
+
+.split-over {
   position: absolute;
   inset: 0;
-  clip-path: inset(0 0 0 var(--split, 50%));
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0 var(--cut), #000 var(--cut));
+  mask-image: linear-gradient(90deg, transparent 0 var(--cut), #000 var(--cut));
 }
 
-.compare-frame[data-axis="y"] .compare-after {
-  clip-path: inset(0 0 calc(100% - var(--split, 50%)) 0);
+.split-stage[data-axis="y"] .split-over {
+  -webkit-mask-image: linear-gradient(180deg, #000 0 var(--cut), transparent var(--cut));
+  mask-image: linear-gradient(180deg, #000 0 var(--cut), transparent var(--cut));
 }
 
-.compare-divider {
+.split-seam {
   position: absolute;
-  top: calc(-1 * var(--compare-pad, 0px));
-  bottom: calc(-1 * var(--compare-pad, 0px));
-  left: var(--split, 50%);
-  width: 1px;
+  top: 0;
+  bottom: 0;
+  left: var(--cut);
+  width: 2px;
   pointer-events: none;
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: 0 0 0 1px rgba(31, 35, 32, 0.2);
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 0 0 1px rgba(20, 32, 46, 0.25), 0 0 14px rgba(43, 92, 230, 0.45);
   transform: translateX(-50%);
 }
 
-.compare-frame[data-axis="y"] .compare-divider {
-  top: var(--split, 50%);
+.split-stage[data-axis="y"] .split-seam {
+  top: var(--cut);
   bottom: auto;
-  left: calc(-1 * var(--compare-pad, 0px));
-  right: calc(-1 * var(--compare-pad, 0px));
+  left: 0;
+  right: 0;
   width: auto;
-  height: 1px;
+  height: 2px;
   transform: translateY(-50%);
 }
 
-.compare-handle {
+.split-knob {
   position: absolute;
   top: 50%;
   left: 50%;
   display: flex;
-  width: 46px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.4);
   border-radius: 999px;
-  color: white;
-  background: rgba(31, 35, 32, 0.72);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  background: rgba(20, 32, 46, 0.78);
+  box-shadow: 0 6px 18px rgba(20, 32, 46, 0.35);
   transform: translate(-50%, -50%);
+  backdrop-filter: blur(8px);
+}
+
+.split-tag {
+  position: absolute;
+  z-index: 1;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.7rem;
+  line-height: 1.2rem;
+  color: #ffffff;
+  background: rgba(20, 32, 46, 0.55);
   backdrop-filter: blur(10px);
 }
