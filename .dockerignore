@@ -1,0 +1,12 @@
+.git
+.venv
+models
+temp
+output
+output_*
+verify
+.pytest_cache
+**/__pycache__
+*.pyc
+frontend/node_modules
+frontend/dist

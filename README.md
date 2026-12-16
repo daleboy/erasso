@@ -97,6 +97,25 @@ Open <http://localhost:48291>. For a server deployment, listen on
 calls the API with relative `/api/...` paths, so same-origin deployment needs
 no extra configuration.
 
+## Docker (one command)
+
+```bash
+docker compose up -d --build
+```
+
+Open <http://localhost:48291>. The image builds the web UI, installs CPU-only
+PyTorch, and serves the web UI and API on port 48291.
+
+The `models/` folder is mounted into the container (`./models:/app/models`).
+Place the extracted `models.zip` contents there before the first run (see the
+Baidu Pan section above); otherwise the container downloads the weights on
+first use into the same folder. Once the models are present you can uncomment
+`HF_HUB_OFFLINE: "1"` in `docker-compose.yml` to skip network checks.
+
+For a public server, put the container behind an HTTPS reverse proxy. The
+image targets CPU; a GPU deployment needs a CUDA base image and a CUDA build
+of PyTorch.
+
 Frontend development mode (Vite on port 48292, proxies `/api` to 48291):
 
 ```bash

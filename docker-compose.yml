@@ -1,0 +1,13 @@
+services:
+  erasso:
+    build: .
+    image: erasso:latest
+    ports:
+      - "48291:48291"
+    volumes:
+      - ./models:/app/models
+    environment:
+      ERASSO_RETENTION_HOURS: "24"
+      # Uncomment after placing the model files in ./models to skip network checks:
+      # HF_HUB_OFFLINE: "1"
+    restart: unless-stopped

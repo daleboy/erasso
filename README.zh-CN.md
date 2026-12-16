@@ -71,6 +71,18 @@ uv run uvicorn erasso.api:app --host 127.0.0.1 --port 48291
 
 打开 <http://localhost:48291> 即可使用。部署到服务器时，监听地址改为 `--host 0.0.0.0`，并放在带 HTTPS 的反向代理后面。网页界面的接口请求全部使用相对路径 `/api/...`，同源部署不需要额外配置。
 
+## Docker 一键部署
+
+```bash
+docker compose up -d --build
+```
+
+启动后打开 <http://localhost:48291>。镜像会自动构建网页界面、安装 CPU 版 PyTorch，并在 48291 端口同时提供网页与接口。
+
+`models/` 目录通过 `./models:/app/models` 挂载进容器。首次运行前把 `models.zip` 解压后的内容放到宿主机的 `models/` 目录即可（目录结构见上一节）；如果不放，容器会在首次处理图片时自动把模型下载到同一目录。模型放好后，可以在 `docker-compose.yml` 里取消注释 `HF_HUB_OFFLINE: "1"`，跳过联网检查。
+
+部署到公网服务器时，把容器放在带 HTTPS 的反向代理之后。镜像使用 CPU 版 PyTorch；如需 GPU 加速，需要换成 CUDA 基础镜像并安装 CUDA 版 PyTorch。
+
 前端开发模式（Vite 使用 48292 端口，并把 `/api` 代理到 48291）：
 
 ```bash
