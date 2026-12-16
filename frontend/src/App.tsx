@@ -66,7 +66,7 @@ export default function App() {
       phase: "ready" as Phase,
     }));
     setItems((current) => [...current, ...added]);
-    setSelectedId((current) => current ?? added[0].id);
+    setSelectedId(added[0].id);
     setNotice(null);
   }, []);
 
@@ -95,6 +95,9 @@ export default function App() {
     if (!targets.length || busy) return;
     setBusy(true);
     setNotice(null);
+    setSelectedId((current) =>
+      current && targets.some((target) => target.id === current) ? current : targets[0].id,
+    );
     const ids = new Set(targets.map((item) => item.id));
     setItems((current) =>
       current.map((item) =>
