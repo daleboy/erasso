@@ -248,11 +248,18 @@ export default function App() {
     <div className="min-h-[100dvh] bg-[var(--page)] text-[var(--text)]">
       <header className="border-b border-[var(--edge)] bg-[var(--card)]">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
-          <div className="min-w-0">
-            <span className="text-base font-semibold tracking-tight">{t.brand}</span>
-            <span className="ml-2 hidden text-xs text-[var(--text-dim)] sm:inline">
-              {t.tagline}
-            </span>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <img
+              src="/logo.png"
+              alt=""
+              className="h-9 w-9 shrink-0 rounded-xl sm:h-10 sm:w-10"
+            />
+            <div className="min-w-0">
+              <span className="text-base font-semibold tracking-tight">{t.brand}</span>
+              <span className="ml-2 hidden text-xs text-[var(--text-dim)] sm:inline">
+                {t.tagline}
+              </span>
+            </div>
           </div>
           <button
             type="button"
