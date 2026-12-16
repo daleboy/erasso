@@ -11,6 +11,7 @@ import re
 import shutil
 import tempfile
 import threading
+import time
 import uuid
 import zipfile
 from pathlib import Path
@@ -37,6 +38,25 @@ UPLOAD_DIR = Path(tempfile.gettempdir()) / "erasso_uploads"
 OUTPUT_DIR = Path(tempfile.gettempdir()) / "erasso_outputs"
 UPLOAD_DIR.mkdir(exist_ok=True)
 OUTPUT_DIR.mkdir(exist_ok=True)
+RETENTION_HOURS = float(os.environ.get("ERASSO_RETENTION_HOURS", "24"))
+
+
+def _purge_expired_files(directory: Path) -> int:
+    """Remove stored files older than the retention window and return the count."""
+    cutoff = time.time() - RETENTION_HOURS * 3600.0
+    removed = 0
+    for path in directory.glob("*"):
+        try:
+            if path.is_file() and path.stat().st_mtime < cutoff:
+                path.unlink(missing_ok=True)
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
+_purge_expired_files(OUTPUT_DIR)
+_purge_expired_files(UPLOAD_DIR)
 
 _pipeline = None
 _pipeline_lock = threading.Lock()
@@ -90,6 +110,7 @@ def _create_pipeline():
 def get_pipeline():
     """Return the shared pipeline, constructing it once."""
     global _pipeline
+    _purge_expired_files(OUTPUT_DIR)
     if _pipeline is None:
         with _pipeline_lock:
             if _pipeline is None:

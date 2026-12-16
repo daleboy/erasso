@@ -88,3 +88,23 @@ def test_download_batch_rejects_unknown_size(client):
         },
     )
     assert response.status_code == 400
+
+
+def test_retention_purges_old_outputs(tmp_path):
+    import os
+    import time
+
+    from erasso import api
+
+    old = tmp_path / "old_clean.png"
+    fresh = tmp_path / "fresh_clean.png"
+    Image.new("RGB", (8, 8)).save(old)
+    Image.new("RGB", (8, 8)).save(fresh)
+    stale = time.time() - 25 * 3600
+    os.utime(old, (stale, stale))
+
+    removed = api._purge_expired_files(tmp_path)
+
+    assert removed == 1
+    assert not old.exists()
+    assert fresh.exists()
