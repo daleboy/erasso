@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+:root {
+  --canvas: #f3f1ec;
+  --paper: #fbfaf7;
+  --paper-deep: #e9e5dc;
+  --ink: #1f2320;
+  --ink-muted: #5c625c;
+  --ink-faint: #8a8f88;
+  --line: #d6d1c5;
+  --line-strong: #b9b3a4;
+  --accent: #0f766e;
+  --accent-soft: #e0f2ef;
+  --danger: #b91c1c;
+  --danger-soft: #fde8e8;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.scan-frame {
+  position: relative;
+  overflow: hidden;
+}
+
+.scan-frame.is-processing::after {
+  position: absolute;
+  inset-inline: 4%;
+  top: 0;
+  height: 1px;
+  content: "";
+  pointer-events: none;
+  background: rgba(224, 242, 239, 0.95);
+  box-shadow: 0 0 18px 3px rgba(15, 118, 110, 0.28);
+  animation: scan-sweep 2.4s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate;
+}
+
+@keyframes scan-sweep {
+  0% {
+    opacity: 0;
+    top: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    top: 100%;
+  }
+}
+
+.compare-shell {
+  --compare-pad: 1rem;
+  padding: var(--compare-pad);
+}
+
+@media (min-width: 640px) {
+  .compare-shell {
+    --compare-pad: 1.5rem;
+  }
+}
+
+.compare-frame {
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.compare-frame[data-axis="y"] {
+  cursor: row-resize;
+}
+
+.compare-after {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 0 0 var(--split, 50%));
+}
+
+.compare-frame[data-axis="y"] .compare-after {
+  clip-path: inset(0 0 calc(100% - var(--split, 50%)) 0);
+}
+
+.compare-divider {
+  position: absolute;
+  top: calc(-1 * var(--compare-pad, 0px));
+  bottom: calc(-1 * var(--compare-pad, 0px));
+  left: var(--split, 50%);
+  width: 1px;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(31, 35, 32, 0.2);
+  transform: translateX(-50%);
+}
+
+.compare-frame[data-axis="y"] .compare-divider {
+  top: var(--split, 50%);
+  bottom: auto;
+  left: calc(-1 * var(--compare-pad, 0px));
+  right: calc(-1 * var(--compare-pad, 0px));
+  width: auto;
+  height: 1px;
+  transform: translateY(-50%);
+}
+
+.compare-handle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: 46px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  color: white;
+  background: rgba(31, 35, 32, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transform: translate(-50%, -50%);
+  backdrop-filter: blur(10px);
+}

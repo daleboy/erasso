@@ -1,0 +1,29 @@
+[project]
+name = "erasso"
+version = "0.1.0"
+description = "Local-first AI image watermark removal with OWLv2, PP-OCRv5, and LaMa"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "torch",
+    "torchvision",
+    "transformers",
+    "Pillow",
+    "opencv-python",
+    "numpy",
+]
+
+[project.optional-dependencies]
+api = ["fastapi", "uvicorn", "python-multipart"]
+dev = ["pytest"]
+
+[project.scripts]
+erasso = "erasso.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["erasso"]
