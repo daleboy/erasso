@@ -113,8 +113,22 @@ first use into the same folder. Once the models are present you can uncomment
 `HF_HUB_OFFLINE: "1"` in `docker-compose.yml` to skip network checks.
 
 For a public server, put the container behind an HTTPS reverse proxy. The
-image targets CPU; a GPU deployment needs a CUDA base image and a CUDA build
-of PyTorch.
+image targets CPU; for GPU acceleration use the GPU compose file below.
+
+## Docker with GPU
+
+If the host has an NVIDIA GPU with the NVIDIA driver and the NVIDIA Container
+Toolkit installed, use the GPU compose file:
+
+```bash
+docker compose -f docker-compose.gpu.yml up -d --build
+```
+
+`Dockerfile.gpu` installs the CUDA-enabled PyTorch build from PyPI together
+with its NVIDIA runtime libraries, so its image is larger than the CPU
+variant. The pipeline selects CUDA automatically when
+`torch.cuda.is_available()` is true and falls back to CPU otherwise. The GPU
+compose file sets `ERASSO_MAX_CONCURRENCY=2`; lower it if GPU memory is tight.
 
 Frontend development mode (Vite on port 48292, proxies `/api` to 48291):
 

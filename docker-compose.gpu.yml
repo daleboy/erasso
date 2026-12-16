@@ -1,0 +1,23 @@
+services:
+  erasso:
+    build:
+      context: .
+      dockerfile: Dockerfile.gpu
+    image: erasso:gpu
+    ports:
+      - "48291:48291"
+    volumes:
+      - ./models:/app/models
+    environment:
+      ERASSO_RETENTION_HOURS: "24"
+      ERASSO_MAX_CONCURRENCY: "2"
+      # Uncomment after placing the model files in ./models to skip network checks:
+      # HF_HUB_OFFLINE: "1"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped

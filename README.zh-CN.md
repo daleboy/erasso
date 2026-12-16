@@ -81,7 +81,17 @@ docker compose up -d --build
 
 `models/` 目录通过 `./models:/app/models` 挂载进容器。首次运行前把 `models.zip` 解压后的内容放到宿主机的 `models/` 目录即可（目录结构见上一节）；如果不放，容器会在首次处理图片时自动把模型下载到同一目录。模型放好后，可以在 `docker-compose.yml` 里取消注释 `HF_HUB_OFFLINE: "1"`，跳过联网检查。
 
-部署到公网服务器时，把容器放在带 HTTPS 的反向代理之后。镜像使用 CPU 版 PyTorch；如需 GPU 加速，需要换成 CUDA 基础镜像并安装 CUDA 版 PyTorch。
+部署到公网服务器时，把容器放在带 HTTPS 的反向代理之后。镜像使用 CPU 版 PyTorch；如需 GPU 加速，使用下一节的 GPU 版编排。
+
+## GPU 部署
+
+如果宿主机有 NVIDIA 显卡，并已安装 NVIDIA 驱动与 NVIDIA Container Toolkit，使用 GPU 版编排文件：
+
+```bash
+docker compose -f docker-compose.gpu.yml up -d --build
+```
+
+`Dockerfile.gpu` 会从 PyPI 安装带 CUDA 支持的 PyTorch 及其 NVIDIA 运行库，镜像体积大于 CPU 版。处理流水线会在 `torch.cuda.is_available()` 为真时自动使用 CUDA，否则回退到 CPU。GPU 编排默认设置 `ERASSO_MAX_CONCURRENCY=2`，显存紧张时可以调小。
 
 前端开发模式（Vite 使用 48292 端口，并把 `/api` 代理到 48291）：
 
